@@ -1,0 +1,37 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/taxi_3d.gd" id="1_tx3d"]
+[ext_resource type="Texture2D" path="res://assets/sprites/taxix_up.png" id="2_tex"]
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_body"]
+size = Vector3(2.4, 1.6, 1.7)
+
+[sub_resource type="BoxShape3D" id="BoxShape3D_boarding"]
+size = Vector3(1.6, 1.6, 2.4)
+
+[node name="Taxi" type="CharacterBody3D"]
+collision_layer = 4
+collision_mask = 0
+script = ExtResource("1_tx3d")
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.8, 0)
+shape = SubResource("BoxShape3D_body")
+
+[node name="TaxiSprite" type="Sprite3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+pixel_size = 0.003
+billboard = 1
+texture_filter = 0
+flip_h = true
+texture = ExtResource("2_tex")
+
+[node name="BoardingZone" type="Area3D" parent="."]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -1.7, 0, 0.3)
+collision_layer = 0
+collision_mask = 2
+monitoring = true
+monitorable = true
+
+[node name="CollisionShape3D" type="CollisionShape3D" parent="BoardingZone"]
+shape = SubResource("BoxShape3D_boarding")

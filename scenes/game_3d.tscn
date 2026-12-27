@@ -1,0 +1,32 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" path="res://scripts/game_manager_3d.gd" id="1_gm3d"]
+[ext_resource type="PackedScene" path="res://scenes/player_3d.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/taxi_3d.tscn" id="3_taxi"]
+[ext_resource type="PackedScene" path="res://scenes/passenger_3d.tscn" id="4_passenger"]
+[ext_resource type="PackedScene" path="res://scenes/npc_3d.tscn" id="5_npc"]
+[ext_resource type="PackedScene" path="res://scenes/MobileControls/mobile_controls.tscn" id="6_mobile"]
+
+[node name="Game3D" type="Node3D"]
+script = ExtResource("1_gm3d")
+
+[node name="Player" parent="." instance=ExtResource("2_player")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, 1.2)
+
+[node name="Taxi1" parent="." instance=ExtResource("3_taxi")]
+destination = "CAMAMA"
+
+[node name="Passenger1" parent="." instance=ExtResource("4_passenger")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -2.4, 0, -2.0)
+destination = "CAMAMA"
+
+[node name="NPC1" parent="." instance=ExtResource("5_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, -8, 0, -2.4)
+
+[node name="NPC2" parent="." instance=ExtResource("5_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 4, 0, -2.6)
+
+[node name="NPC3" parent="." instance=ExtResource("5_npc")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 11, 0, -2.2)
+
+[node name="MobileControls" parent="." instance=ExtResource("6_mobile")]
