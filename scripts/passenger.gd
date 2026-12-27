@@ -1,4 +1,4 @@
-extends CharacterBody2D
+extends CharacterBody3D
 
 signal boarded
 
@@ -7,21 +7,39 @@ enum State { WAITING, WALKING_TO_TAXI, BOARDED }
 const DestinationLabelScript := preload("res://scripts/destination_label.gd")
 
 @export var walk_speed: float = 80.0
-## Aponte para o BoardingZone do táxi no Inspector (ex: ../taxi/BoardingZone)
 @export var boarding_target_path: NodePath
 
 @export_group("Destino")
-## Nome do destino mostrado no rótulo em cima do passageiro
 @export var destination: String = "CAMAMA"
-## Posição do rótulo em relação ao centro do passageiro
-@export var label_offset: Vector2 = Vector2(0, -44)
+@export var label_offset: Vector3 = Vector3(0, 2.5, 0)
 
 var state: State = State.WAITING
 var player_in_range: bool = false
-var boarding_target: Node2D
+var boarding_target: Node3D
 
-@onready var sprite: AnimatedSprite2D = $AnimatedSprite2D
-@onready var call_range: Area2D = $CallRange
+@onready var sprite: Sprite3D = $Sprite3D
+@onready var call_range: Area3D = $CallRange
+
+# Regiões do atlas walk.png (64x64 frames)
+const ATLAS_REGIONS := {
+	"npc_rival_up": [
+		Rect2(0, 0, 64, 64), Rect2(64, 0, 64, 64), Rect2(128, 0, 64, 64), Rect2(192, 0, 64, 64),
+		Rect2(256, 0, 64, 64), Rect2(320, 0, 64, 64), Rect2(384, 0, 64, 64), Rect2(448, 0, 64, 64),
+	],
+	"npc_rivel_down": [
+		Rect2(0, 128, 64, 64), Rect2(64, 128, 64, 64), Rect2(128, 128, 64, 64), Rect2(192, 128, 64, 64),
+		Rect2(256, 128, 64, 64), Rect2(320, 128, 64, 64), Rect2(384, 128, 64, 64), Rect2(448, 128, 64, 64),
+	],
+	"npc_rivel_left": [
+		Rect2(0, 64, 64, 64), Rect2(64, 64, 64, 64), Rect2(128, 64, 64, 64), Rect2(192, 64, 64, 64),
+		Rect2(256, 64, 64, 64), Rect2(320, 64, 64, 64), Rect2(384, 64, 64, 64), Rect2(448, 64, 64, 64),
+	],
+}
+
+var _current_anim := ""
+var _frame_index := 0
+var _anim_timer := 0.0
+const ANIM_SPEED := 10.0
 
 func _ready() -> void:
 	add_to_group("passenger")
@@ -33,6 +51,7 @@ func _ready() -> void:
 			call_range.body_entered.connect(_on_call_range_body_entered)
 		if not call_range.body_exited.is_connected(_on_call_range_body_exited):
 			call_range.body_exited.connect(_on_call_range_body_exited)
+	_apply_animation("npc_rivel_down")
 
 func _setup_label() -> void:
 	var label := DestinationLabelScript.new()
@@ -43,7 +62,6 @@ func _setup_label() -> void:
 func _resolve_boarding_target() -> void:
 	if boarding_target_path != NodePath():
 		boarding_target = get_node_or_null(boarding_target_path)
-	# Fallback: procura automaticamente o BoardingZone do taxi na cena
 	if boarding_target == null:
 		var taxi := get_tree().get_first_node_in_group("taxi")
 		if taxi:
@@ -51,49 +69,71 @@ func _resolve_boarding_target() -> void:
 			if boarding_target == null:
 				boarding_target = taxi
 	if boarding_target == null:
-		push_warning("Passenger: boarding_target não encontrado. Atribua boarding_target_path no Inspector.")
+		push_warning("Passenger: boarding_target não encontrado.")
 
-func _physics_process(_delta: float) -> void:
+func _physics_process(delta: float) -> void:
 	match state:
 		State.WAITING:
-			velocity = Vector2.ZERO
+			velocity = Vector3.ZERO
 			if player_in_range and Input.is_action_just_pressed("chamar"):
 				_resolve_boarding_target()
 				if boarding_target:
 					state = State.WALKING_TO_TAXI
-					print("Passageiro a caminho do taxi!")
-				else:
-					print("Passageiro: sem alvo de embarque!")
 		State.WALKING_TO_TAXI:
 			if boarding_target == null:
 				_resolve_boarding_target()
 				if boarding_target == null:
 					return
 			var to_target := boarding_target.global_position - global_position
-			if to_target.length() < 8.0:
-				velocity = Vector2.ZERO
-				# Fica à espera que a BoardingZone do taxi chame board()
+			to_target.y = 0 # Manter no plano XZ
+			if to_target.length() < 0.5:
+				velocity = Vector3.ZERO
 			else:
 				velocity = to_target.normalized() * walk_speed
-				_update_walk_animation(to_target)
+				_update_walk_animation(to_target, delta)
 		State.BOARDED:
-			velocity = Vector2.ZERO
+			velocity = Vector3.ZERO
 	move_and_slide()
 
-func _update_walk_animation(to_target: Vector2) -> void:
-	if abs(to_target.x) > abs(to_target.y):
+func _update_walk_animation(to_target: Vector3, delta: float) -> void:
+	var anim_name := "npc_rivel_down"
+	if abs(to_target.x) > abs(to_target.z):
+		anim_name = "npc_rivel_left"
 		sprite.flip_h = to_target.x > 0
-		sprite.play("npc_rivel_left")
-	elif to_target.y < 0:
-		sprite.play("npc_rival_up")
+	elif to_target.z < 0:
+		anim_name = "npc_rival_up"
 	else:
-		sprite.play("npc_rivel_down")
+		anim_name = "npc_rivel_down"
+
+	if anim_name != _current_anim:
+		_apply_animation(anim_name)
+	else:
+		_anim_timer += delta
+		if _anim_timer >= 1.0 / ANIM_SPEED:
+			_anim_timer = 0.0
+			_frame_index = (_frame_index + 1) % ATLAS_REGIONS[anim_name].size()
+			_apply_frame(anim_name, _frame_index)
+
+func _apply_animation(anim_name: String) -> void:
+	_current_anim = anim_name
+	_frame_index = 0
+	_apply_frame(anim_name, 0)
+
+func _apply_frame(anim_name: String, frame: int) -> void:
+	var regions: Array = ATLAS_REGIONS[anim_name]
+	if frame >= regions.size():
+		return
+	var region: Rect2 = regions[frame]
+	var atlas := AtlasTexture.new()
+	atlas.atlas = load("res://assets/sprites/walk.png")
+	atlas.region = region
+	sprite.texture = atlas
 
 func board() -> void:
 	if state == State.BOARDED:
 		return
 	state = State.BOARDED
-	hide()  # esconde também o rótulo (é filho do passageiro)
+	hide()
 	set_physics_process(false)
 	if call_range:
 		call_range.set_deferred("monitoring", false)
@@ -102,7 +142,6 @@ func board() -> void:
 func _on_call_range_body_entered(body: Node) -> void:
 	if body.is_in_group("player"):
 		player_in_range = true
-		print("Lotador perto do passageiro — pressione ESPAÇO para chamar")
 
 func _on_call_range_body_exited(body: Node) -> void:
 	if body.is_in_group("player"):

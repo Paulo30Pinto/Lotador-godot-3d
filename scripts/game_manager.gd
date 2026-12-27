@@ -1,4 +1,4 @@
-extends Node2D
+extends Node3D
 
 const TAXI_SCENE: PackedScene = preload("res://scenes/taxi.tscn")
 const PASSENGER_SCENE: PackedScene = preload("res://scenes/passenger.tscn")
@@ -47,7 +47,7 @@ func _process(delta: float) -> void:
 	time_left = maxf(0.0, time_left - delta)
 	var player := get_tree().get_first_node_in_group("player")
 	if player:
-		var player_velocity: Vector2 = player.get("velocity")
+		var player_velocity: Vector3 = player.get("velocity")
 		var running := Input.is_action_pressed("correr") and player_velocity.length() > 1.0
 		if running:
 			energy = maxf(0.0, energy - 24.0 * delta)
@@ -97,7 +97,7 @@ func _spawn_next_taxi() -> void:
 	_connect_taxi(taxi)
 	var passenger := PASSENGER_SCENE.instantiate()
 	passenger.name = "Passenger_round_%d" % _spawn_index
-	passenger.position = Vector2(215, 221)
+	passenger.position = Vector3(215, 0, 221)
 	passenger.set("boarding_target_path", NodePath("../%s/BoardingZone" % taxi.name))
 	add_child(passenger)
 
