@@ -1,81 +1,109 @@
-extends Node2D
-## Rótulo flutuante estilo "pílula" (fundo escuro + texto branco em maiúsculas),
-## com barra de progresso opcional por baixo (usada no táxi).
-## Segue o nó pai automaticamente e ignora a escala/rotação dele,
-## por isso o tamanho do texto fica igual em qualquer personagem.
+extends Node3D
+## Rótulo flutuante 3D estilo "pílula" que sempre olha para a camera.
 
 @export var text: String = "":
 	set(value):
 		text = value
-		queue_redraw()
-@export var font_size: int = 12:
+		_update_label()
+@export var font_size: int = 48:
 	set(value):
 		font_size = value
-		queue_redraw()
+		_update_label()
 @export var text_color: Color = Color.WHITE
 @export var bg_color: Color = Color(0.09, 0.11, 0.15, 0.88)
-@export var padding: Vector2 = Vector2(8, 3)
-@export var corner_radius: int = 7
-## Distância do rótulo em relação ao centro do nó pai (negativo = acima)
-@export var offset: Vector2 = Vector2(0, -60)
+@export var offset: Vector3 = Vector3(0, 2.5, 0)
 
 @export_group("Barra")
 @export var show_bar: bool = false:
 	set(value):
 		show_bar = value
-		queue_redraw()
+		_update_label()
 @export_range(0.0, 1.0, 0.01) var bar_value: float = 0.0:
 	set(value):
 		bar_value = clampf(value, 0.0, 1.0)
-		queue_redraw()
+		_update_label()
 @export var bar_color: Color = Color(0.30, 0.85, 0.40)
 
-const BAR_HEIGHT := 4.0
-const BAR_GAP := 2.0
-
-var _font: Font
-var _style := StyleBoxFlat.new()
+var _label_3d: Label3D
+var _bar_mesh: MeshInstance3D
+var _bg_panel: MeshInstance3D
 
 func _ready() -> void:
-	top_level = true
-	z_as_relative = false
-	z_index = 100
-	var bold := FontVariation.new()
-	bold.base_font = ThemeDB.fallback_font
-	bold.variation_embolden = 0.5
-	_font = bold
-	_follow_parent()
-	queue_redraw()
+	_build_label()
+	_update_label()
 
 func _process(_delta: float) -> void:
-	_follow_parent()
-
-func _follow_parent() -> void:
-	var parent_node := get_parent() as Node2D
+	# Manter o rótulo na posição do pai + offset
+	var parent_node := get_parent() as Node3D
 	if parent_node:
 		global_position = parent_node.global_position + offset
+	# Billboarding: fazer o rótulo olhar para a camera
+	var camera := get_viewport().get_camera_3d()
+	if camera:
+		look_at(camera.global_position, Vector3.UP)
 
-func _draw() -> void:
-	if _font == null or text.is_empty():
-		return
+func _build_label() -> void:
+	# Background panel
+	var panel_mesh := QuadMesh.new()
+	panel_mesh.size = Vector2(4, 1.2)
+	var panel_mat := StandardMaterial3D.new()
+	panel_mat.albedo_color = bg_color
+	panel_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	panel_mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	panel_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+	_bg_panel = MeshInstance3D.new()
+	_bg_panel.mesh = panel_mesh
+	_bg_panel.material_override = panel_mat
+	_bg_panel.position = Vector3(0, 0, 0.01)
+	add_child(_bg_panel)
 
-	var text_size := _font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size)
-	var box_size := text_size + padding * 2.0
-	var total_height := box_size.y
+	# Label text
+	_label_3d = Label3D.new()
+	_label_3d.font_size = font_size
+	_label_3d.modulate = text_color
+	_label_3d.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	_label_3d.no_depth_test = true
+	_label_3d.pixel_size = 0.005
+	_label_3d.position = Vector3(0, 0, 0.02)
+	add_child(_label_3d)
+
+	# Progress bar (opcional)
 	if show_bar:
-		total_height += BAR_GAP + BAR_HEIGHT
+		var bar_bg_mesh := QuadMesh.new()
+		bar_bg_mesh.size = Vector2(4, 0.15)
+		var bar_bg_mat := StandardMaterial3D.new()
+		bar_bg_mat.albedo_color = Color(0, 0, 0, 0.55)
+		bar_bg_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bar_bg_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		var bar_bg := MeshInstance3D.new()
+		bar_bg.mesh = bar_bg_mesh
+		bar_bg.material_override = bar_bg_mat
+		bar_bg.position = Vector3(0, -0.7, 0.02)
+		add_child(bar_bg)
+		
+		var bar_mesh := QuadMesh.new()
+		bar_mesh.size = Vector2(4 * bar_value, 0.15)
+		var bar_mat := StandardMaterial3D.new()
+		bar_mat.albedo_color = bar_color
+		bar_mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		bar_mat.billboard_mode = BaseMaterial3D.BILLBOARD_ENABLED
+		_bar_mesh = MeshInstance3D.new()
+		_bar_mesh.mesh = bar_mesh
+		_bar_mesh.material_override = bar_mat
+		_bar_mesh.position = Vector3(-2 + 2 * bar_value, -0.7, 0.03)
+		add_child(_bar_mesh)
 
-	# A base do rótulo (pílula + barra) fica em y = 0, centrado em x = 0
-	var top_left := Vector2(-box_size.x / 2.0, -total_height)
-
-	_style.bg_color = bg_color
-	_style.set_corner_radius_all(corner_radius)
-	draw_style_box(_style, Rect2(top_left, box_size))
-
-	var baseline := top_left + Vector2(padding.x, padding.y + _font.get_ascent(font_size))
-	draw_string(_font, baseline, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, text_color)
-
-	if show_bar:
-		var bar_pos := top_left + Vector2(0, box_size.y + BAR_GAP)
-		draw_rect(Rect2(bar_pos, Vector2(box_size.x, BAR_HEIGHT)), Color(0, 0, 0, 0.55))
-		draw_rect(Rect2(bar_pos, Vector2(box_size.x * bar_value, BAR_HEIGHT)), bar_color)
+func _update_label() -> void:
+	if _label_3d:
+		_label_3d.text = text
+		_label_3d.font_size = font_size
+		_label_3d.modulate = text_color
+	if _bg_panel:
+		var mat := _bg_panel.material_override as StandardMaterial3D
+		if mat:
+			mat.albedo_color = bg_color
+	if _bar_mesh and show_bar:
+		var bar_mesh := _bar_mesh.mesh as QuadMesh
+		if bar_mesh:
+			bar_mesh.size = Vector2(4 * bar_value, 0.15)
+		_bar_mesh.position = Vector3(-2 + 2 * bar_value, -0.7, 0.03)
